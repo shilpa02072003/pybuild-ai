@@ -8,6 +8,7 @@ from pybuild.core.config import (
     parse_env_file,
 )
 from pybuild.core.exceptions import (
+    AgentError,
     ConfigurationError,
     InitializationError,
     LLMConnectionError,
@@ -15,10 +16,12 @@ from pybuild.core.exceptions import (
     LLMResponseError,
     LLMValidationError,
     PyBuildError,
+    RequirementAnalysisError,
     UnsupportedProviderError,
 )
 
 __all__ = [
+    "AgentError",
     "ConfigurationError",
     "InitializationError",
     "LLMConnectionError",
@@ -26,6 +29,7 @@ __all__ = [
     "LLMResponseError",
     "LLMValidationError",
     "PyBuildError",
+    "RequirementAnalysisError",
     "Settings",
     "UnsupportedProviderError",
     "ensure_project_directories",

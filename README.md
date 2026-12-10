@@ -2,8 +2,8 @@
 
 PyBuild AI is a modular, AI-powered Python development assistant designed to turn natural-language programming requirements into validated, well-tested Python code.
 
-> **Current Status: Milestone 2B — Ollama Local LLM Integration**
-> Milestone 1 (project foundation), Milestone 2A (provider-independent LLM abstraction and deterministic mock provider), and Milestone 2B (`OllamaProvider` for local Ollama inference via `http://localhost:11434/api/chat`) are implemented. RAG, agents, AST validation, and code execution are intentionally **not** implemented yet.
+> **Current Status: Milestone 3 — Requirement Analyzer**
+> Milestones 1 (Project Foundation), 2A (LLM Provider Architecture), 2B (Ollama Local LLM Integration), and 3 (`RequirementAnalyzer` for converting natural-language Python requests into structured `RequirementAnalysis` specifications) are implemented. Code generation, explanation, RAG, AST validation, orchestration, and code execution remain planned.
 
 ---
 
@@ -35,7 +35,7 @@ pybuild-ai/
 │       ├── core/
 │       │   ├── __init__.py  # Core package exports
 │       │   ├── config.py    # Environment & .env configuration loader + validation
-│       │   └── exceptions.py# Base PyBuildError, ConfigurationError, LLM exceptions
+│       │   └── exceptions.py# Base PyBuildError, ConfigurationError, LLM & agent exceptions
 │       ├── llm/
 │       │   ├── __init__.py        # Public LLM abstraction exports
 │       │   ├── models.py          # Provider-neutral Message and LLMResponse models
@@ -44,7 +44,11 @@ pybuild-ai/
 │       │   ├── ollama_provider.py # Local Ollama HTTP provider (/api/chat)
 │       │   └── provider.py        # Settings-driven create_llm_provider() factory
 │       ├── agents/
-│       │   └── __init__.py  # Placeholder for future specialized agents
+│       │   ├── __init__.py             # Public agent exports
+│       │   ├── models.py               # RequirementAnalysis structured specification model
+│       │   ├── prompts.py              # Requirement analysis system prompt & message builders
+│       │   ├── parsers.py              # Strict JSON parser & schema validator
+│       │   └── requirement_analyzer.py # RequirementAnalyzer agent (LLMProvider-injected)
 │       ├── knowledge/
 │       │   └── __init__.py  # Placeholder for future Python knowledge retrieval (RAG)
 │       ├── validation/
@@ -57,8 +61,9 @@ pybuild-ai/
 │   ├── conftest.py          # Adds src/ and project root to sys.path for test discovery
 │   ├── test_config.py         # Configuration loading, .env parsing, and validation tests
 │   ├── test_initialization.py # Importability and startup initialization tests
-│   ├── test_llm_provider.py   # LLM models, abstract interface, mock, and factory tests
-│   └── test_ollama_provider.py# Mocked unit tests for OllamaProvider and error handling
+│   ├── test_llm_provider.py        # LLM models, abstract interface, mock, and factory tests
+│   ├── test_ollama_provider.py     # Mocked unit tests for OllamaProvider and error handling
+│   └── test_requirement_analyzer.py# RequirementAnalyzer, prompt, parser, and model tests
 ├── output/                  # Directory for future generated artifacts (contents git-ignored)
 ├── .env.example             # Documented template of supported environment variables
 ├── .gitignore               # Ignores .env, venvs, caches, and generated output artifacts
@@ -233,6 +238,37 @@ Remove-Item Env:PYBUILD_LLM_MODEL -ErrorAction SilentlyContinue
 
 ---
 
+## Requirement Analyzer
+
+[`RequirementAnalyzer`](src/pybuild/agents/requirement_analyzer.py) converts a natural-language Python programming request into a validated [`RequirementAnalysis`](src/pybuild/agents/models.py) specification before any code generation happens.
+
+- **Provider-agnostic**: Accepts any `LLMProvider` via dependency injection (`create_llm_provider(settings)`).
+- **Schema-enforced JSON output**: Uses [`REQUIREMENT_ANALYZER_SYSTEM_PROMPT`](src/pybuild/agents/prompts.py) to instruct the model to return JSON only (no Python implementation code) and validates all nine required fields via [`parse_requirement_analysis()`](src/pybuild/agents/parsers.py): `problem_summary`, `functional_requirements`, `inputs`, `outputs`, `constraints`, `edge_cases`, `acceptance_criteria`, `assumptions`, and `clarification_questions`.
+- **Strict error handling**: Rejects empty inputs, malformed JSON, missing fields, and invalid types with `RequirementAnalysisError`.
+
+### Example Usage
+
+```python
+from pybuild.agents import RequirementAnalyzer
+from pybuild.core.config import load_settings
+from pybuild.llm import create_llm_provider
+
+settings = load_settings()  # Configure PYBUILD_LLM_PROVIDER=ollama for live local inference
+provider = create_llm_provider(settings)
+analyzer = RequirementAnalyzer(provider=provider)
+
+analysis = analyzer.analyze(
+    "Write a Python function that computes the arithmetic mean of a list of numbers."
+)
+print(analysis.problem_summary)
+print(analysis.functional_requirements)
+print(analysis.edge_cases)
+```
+
+*(Note: `MockLLMProvider` returns deterministic non-JSON summary text, so `RequirementAnalyzer` requires a JSON-producing provider such as local `OllamaProvider` or a test provider.)*
+
+---
+
 ## Setup & Usage
 
 1. **Create and activate a virtual environment** (Python 3.10+ recommended):
@@ -286,7 +322,7 @@ py -m pytest -v
 - **Milestone 1: Project Foundation** — Completed.
 - **Milestone 2A: LLM Provider Architecture** — Completed.
 - **Milestone 2B: Ollama Local LLM Integration** — Completed.
-- **Milestone 3: Requirement Analyzer** — Planned.
+- **Milestone 3: Requirement Analyzer** — Completed.
 - **Milestone 4: Code Generator** — Planned.
 - **Milestone 5: Code Explainer** — Planned.
 - **Milestone 6: AST Code Validation** — Planned.

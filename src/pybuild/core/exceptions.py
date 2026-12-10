@@ -31,3 +31,11 @@ class LLMConnectionError(LLMError):
 
 class LLMResponseError(LLMError):
     """Raised when an LLM provider returns an HTTP, JSON, or format error."""
+
+
+class AgentError(PyBuildError):
+    """Base exception for PyBuild AI agent errors."""
+
+
+class RequirementAnalysisError(AgentError, ValueError):
+    """Raised when requirement analysis input, output, or schema parsing is invalid."""

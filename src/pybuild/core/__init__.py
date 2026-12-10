@@ -10,14 +10,20 @@ from pybuild.core.config import (
 from pybuild.core.exceptions import (
     ConfigurationError,
     InitializationError,
+    LLMError,
+    LLMValidationError,
     PyBuildError,
+    UnsupportedProviderError,
 )
 
 __all__ = [
     "ConfigurationError",
     "InitializationError",
+    "LLMError",
+    "LLMValidationError",
     "PyBuildError",
     "Settings",
+    "UnsupportedProviderError",
     "ensure_project_directories",
     "load_env_file",
     "load_settings",

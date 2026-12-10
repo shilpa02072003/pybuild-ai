@@ -9,6 +9,7 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 import os
 from pathlib import Path
+import re
 from typing import Mapping
 
 from pybuild.core.exceptions import ConfigurationError, InitializationError
@@ -20,6 +21,8 @@ VALID_LOG_LEVELS: frozenset[str] = frozenset(
 
 _TRUE_VALUES: frozenset[str] = frozenset({"1", "true", "yes", "on"})
 _FALSE_VALUES: frozenset[str] = frozenset({"0", "false", "no", "off"})
+_PROVIDER_NAME_PATTERN = re.compile(r"^[a-z0-9][a-z0-9_-]*$")
+DEFAULT_LLM_PROVIDER = "mock"
 
 
 def _default_project_root() -> Path:
@@ -151,7 +154,7 @@ class Settings:
     project_root: Path
     output_dir: Path
     knowledge_base_dir: Path
-    llm_provider: str | None = None
+    llm_provider: str = DEFAULT_LLM_PROVIDER
     llm_model: str | None = None
     llm_api_key: str | None = field(default=None, repr=False)
     llm_timeout_seconds: int = 30
@@ -224,7 +227,16 @@ def load_settings(
         "PYBUILD_KNOWLEDGE_BASE_DIR",
     )
 
-    llm_provider = _optional_str(merged_env.get("PYBUILD_LLM_PROVIDER"))
+    raw_provider = merged_env.get("PYBUILD_LLM_PROVIDER", DEFAULT_LLM_PROVIDER)
+    llm_provider = raw_provider.strip().lower()
+    if not llm_provider:
+        raise ConfigurationError("PYBUILD_LLM_PROVIDER must not be empty.")
+    if not _PROVIDER_NAME_PATTERN.fullmatch(llm_provider):
+        raise ConfigurationError(
+            f"Invalid PYBUILD_LLM_PROVIDER: {raw_provider!r}. "
+            "Use alphanumeric characters, '-' or '_'."
+        )
+
     llm_model = _optional_str(merged_env.get("PYBUILD_LLM_MODEL"))
     llm_api_key = _optional_str(merged_env.get("PYBUILD_LLM_API_KEY"))
 

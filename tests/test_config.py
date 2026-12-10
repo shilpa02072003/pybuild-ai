@@ -19,7 +19,7 @@ def test_load_settings_defaults(tmp_path: Path) -> None:
     assert settings.project_root == tmp_path.resolve()
     assert settings.output_dir == (tmp_path / "output").resolve()
     assert settings.knowledge_base_dir == (tmp_path / "knowledge_base" / "python").resolve()
-    assert settings.llm_provider is None
+    assert settings.llm_provider == "mock"
     assert settings.llm_model is None
     assert settings.llm_api_key is None
     assert settings.llm_timeout_seconds == 30
@@ -120,6 +120,8 @@ def test_load_env_file_does_not_override_existing_by_default(
         ({"PYBUILD_LLM_TIMEOUT_SECONDS": "abc"}, "PYBUILD_LLM_TIMEOUT_SECONDS"),
         ({"PYBUILD_LLM_TIMEOUT_SECONDS": "0"}, "PYBUILD_LLM_TIMEOUT_SECONDS"),
         ({"PYBUILD_ALLOW_CODE_EXECUTION": "maybe"}, "PYBUILD_ALLOW_CODE_EXECUTION"),
+        ({"PYBUILD_LLM_PROVIDER": "   "}, "PYBUILD_LLM_PROVIDER"),
+        ({"PYBUILD_LLM_PROVIDER": "invalid provider!"}, "PYBUILD_LLM_PROVIDER"),
     ],
 )
 def test_load_settings_validation_errors(

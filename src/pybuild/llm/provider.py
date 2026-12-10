@@ -8,6 +8,7 @@ from pybuild.core.config import Settings
 from pybuild.core.exceptions import ConfigurationError, UnsupportedProviderError
 from pybuild.llm.base import LLMProvider
 from pybuild.llm.mock_provider import DEFAULT_MOCK_MODEL, MockLLMProvider
+from pybuild.llm.ollama_provider import DEFAULT_OLLAMA_MODEL, OllamaProvider
 
 ProviderBuilder = Callable[[Settings], LLMProvider]
 
@@ -18,8 +19,19 @@ def _build_mock_provider(settings: Settings) -> LLMProvider:
     return MockLLMProvider(model=model)
 
 
+def _build_ollama_provider(settings: Settings) -> LLMProvider:
+    """Instantiate ``OllamaProvider`` from configured model, base URL, and timeout."""
+    model = settings.llm_model or DEFAULT_OLLAMA_MODEL
+    return OllamaProvider(
+        model=model,
+        base_url=settings.ollama_base_url,
+        timeout_seconds=settings.llm_timeout_seconds,
+    )
+
+
 _PROVIDER_REGISTRY: dict[str, ProviderBuilder] = {
     "mock": _build_mock_provider,
+    "ollama": _build_ollama_provider,
 }
 
 SUPPORTED_PROVIDERS: frozenset[str] = frozenset(_PROVIDER_REGISTRY.keys())

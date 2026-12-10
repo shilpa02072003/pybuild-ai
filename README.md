@@ -2,8 +2,8 @@
 
 PyBuild AI is a modular, AI-powered Python development assistant designed to turn natural-language programming requirements into validated, well-tested Python code.
 
-> **Current Status: Milestone 2A — LLM Provider Architecture**
-> Milestone 1 (project foundation) and Milestone 2A (provider-independent LLM abstraction, message/response models, deterministic mock provider, and factory) are implemented. Real external LLM APIs, RAG, agents, AST validation, and code execution are intentionally **not** implemented yet.
+> **Current Status: Milestone 2B — Ollama Local LLM Integration**
+> Milestone 1 (project foundation), Milestone 2A (provider-independent LLM abstraction and deterministic mock provider), and Milestone 2B (`OllamaProvider` for local Ollama inference via `http://localhost:11434/api/chat`) are implemented. RAG, agents, AST validation, and code execution are intentionally **not** implemented yet.
 
 ---
 
@@ -37,11 +37,12 @@ pybuild-ai/
 │       │   ├── config.py    # Environment & .env configuration loader + validation
 │       │   └── exceptions.py# Base PyBuildError, ConfigurationError, LLM exceptions
 │       ├── llm/
-│       │   ├── __init__.py      # Public LLM abstraction exports
-│       │   ├── models.py        # Provider-neutral Message and LLMResponse models
-│       │   ├── base.py          # Abstract LLMProvider interface (ABC)
-│       │   ├── mock_provider.py # Deterministic offline MockLLMProvider
-│       │   └── provider.py      # Settings-driven create_llm_provider() factory
+│       │   ├── __init__.py        # Public LLM abstraction exports
+│       │   ├── models.py          # Provider-neutral Message and LLMResponse models
+│       │   ├── base.py            # Abstract LLMProvider interface (ABC)
+│       │   ├── mock_provider.py   # Deterministic offline MockLLMProvider
+│       │   ├── ollama_provider.py # Local Ollama HTTP provider (/api/chat)
+│       │   └── provider.py        # Settings-driven create_llm_provider() factory
 │       ├── agents/
 │       │   └── __init__.py  # Placeholder for future specialized agents
 │       ├── knowledge/
@@ -54,9 +55,10 @@ pybuild-ai/
 │   └── python/              # Storage directory for curated Python knowledge resources
 ├── tests/
 │   ├── conftest.py          # Adds src/ and project root to sys.path for test discovery
-│   ├── test_config.py       # Configuration loading, .env parsing, and validation tests
+│   ├── test_config.py         # Configuration loading, .env parsing, and validation tests
 │   ├── test_initialization.py # Importability and startup initialization tests
-│   └── test_llm_provider.py # LLM models, abstract interface, mock, and factory tests
+│   ├── test_llm_provider.py   # LLM models, abstract interface, mock, and factory tests
+│   └── test_ollama_provider.py# Mocked unit tests for OllamaProvider and error handling
 ├── output/                  # Directory for future generated artifacts (contents git-ignored)
 ├── .env.example             # Documented template of supported environment variables
 ├── .gitignore               # Ignores .env, venvs, caches, and generated output artifacts
@@ -86,10 +88,11 @@ Copy `.env.example` to `.env` before customizing locally:
 | `PYBUILD_LOG_LEVEL` | `INFO` | Logging level (`DEBUG`, `INFO`, `WARNING`, `ERROR`, `CRITICAL`) |
 | `PYBUILD_OUTPUT_DIR` | `output` | Directory for generated outputs (relative to project root or absolute) |
 | `PYBUILD_KNOWLEDGE_BASE_DIR` | `knowledge_base/python` | Directory for Python knowledge base files |
-| `PYBUILD_LLM_PROVIDER` | `mock` | Selected LLM provider identifier (`mock` supported in Milestone 2A) |
-| `PYBUILD_LLM_MODEL` | *(empty)* | Optional model override (defaults to `mock-llm-v1` for the mock provider) |
-| `PYBUILD_LLM_API_KEY` | *(empty)* | Reserved for future LLM API credentials (never commit real keys) |
-| `PYBUILD_LLM_TIMEOUT_SECONDS` | `30` | Positive integer timeout in seconds for future LLM requests |
+| `PYBUILD_LLM_PROVIDER` | `mock` | Selected LLM provider identifier (`mock` or `ollama`) |
+| `PYBUILD_LLM_MODEL` | *(empty)* | Optional model override (defaults to `mock-llm-v1` for `mock`, `qwen2.5-coder:7b` for `ollama`) |
+| `PYBUILD_LLM_API_KEY` | *(empty)* | Optional API credentials (not needed for `mock` or local `ollama`; never commit real keys) |
+| `PYBUILD_LLM_TIMEOUT_SECONDS` | `30` | Positive integer timeout in seconds for LLM requests |
+| `PYBUILD_OLLAMA_BASE_URL` | `http://localhost:11434` | Base URL for the local Ollama HTTP API |
 | `PYBUILD_ALLOW_CODE_EXECUTION` | `false` | Boolean safety flag; code execution is disabled by default |
 
 ---
@@ -115,7 +118,7 @@ An **LLM provider abstraction** is a vendor-neutral interface (`LLMProvider` in 
 ### How Provider Selection Works
 
 1. `load_settings()` reads `PYBUILD_LLM_PROVIDER` from environment variables or `.env` (defaulting to `"mock"`), normalizes it to lowercase, and validates the identifier format.
-2. `create_llm_provider(settings)` in [`src/pybuild/llm/provider.py`](src/pybuild/llm/provider.py) looks up the configured provider in an extensible factory registry and returns the matching `LLMProvider` instance (currently `MockLLMProvider`).
+2. `create_llm_provider(settings)` in [`src/pybuild/llm/provider.py`](src/pybuild/llm/provider.py) looks up the configured provider in an extensible factory registry and returns the matching `LLMProvider` instance (`MockLLMProvider` for `"mock"`, `OllamaProvider` for `"ollama"`).
 3. Any unsupported provider name raises `UnsupportedProviderError` (a `ConfigurationError` subclass).
 
 ### Example Usage
@@ -137,6 +140,96 @@ response = provider.generate(
 print(response.content)
 print(response.provider, response.model, response.metadata)
 ```
+
+---
+
+## Local LLM Setup with Ollama
+
+[`OllamaProvider`](src/pybuild/llm/ollama_provider.py) connects PyBuild AI to a locally running Ollama server via `POST http://localhost:11434/api/chat` (`stream=false`) using Python's standard library. **Ollama must be installed and running locally** before sending live requests.
+
+### 1. Prerequisite: Install Ollama
+
+Install Ollama on your machine from [ollama.com](https://ollama.com) and verify it is available:
+
+```powershell
+ollama --version
+```
+
+### 2. Download the Model
+
+Pull the configured coding model (`qwen2.5-coder:7b`):
+
+```powershell
+ollama pull qwen2.5-coder:7b
+```
+
+### 3. Start the Local Model Server
+
+Ollama Desktop normally starts the local server automatically on `http://localhost:11434`.
+
+1. First, ensure Ollama Desktop is running.
+2. Run `ollama serve` **only** if the server is not already running and you need to start it manually:
+
+   ```powershell
+   ollama serve
+   ```
+
+   Do not start a second server if port `11434` is already in use by Ollama.
+
+You can optionally verify the model interactively in another terminal:
+
+```powershell
+ollama run qwen2.5-coder:7b
+```
+
+### 4. Configure PyBuild AI for Ollama
+
+Set these values in `.env` (or as environment variables in PowerShell):
+
+```ini
+PYBUILD_LLM_PROVIDER=ollama
+PYBUILD_LLM_MODEL=qwen2.5-coder:7b
+PYBUILD_OLLAMA_BASE_URL=http://localhost:11434
+PYBUILD_LLM_TIMEOUT_SECONDS=60
+```
+
+No API key is required for local Ollama.
+
+### 5. Run PyBuild AI with Ollama
+
+Verify initialization:
+
+```powershell
+py app/main.py
+```
+
+And send a programming request through the provider abstraction:
+
+```powershell
+$env:PYTHONPATH = "src"
+$env:PYBUILD_LLM_PROVIDER = "ollama"
+$env:PYBUILD_LLM_MODEL = "qwen2.5-coder:7b"
+py -c "from pybuild.core.config import load_settings; from pybuild.llm import Message, create_llm_provider; provider = create_llm_provider(load_settings()); resp = provider.generate([Message(role='user', content='Write a Python function to check if a number is prime.')]); print(resp.content); print(resp.metadata)"
+```
+
+### 6. Switching Back to Mock
+
+`mock` remains the default provider. To switch back at any time:
+
+- In `.env`, set `PYBUILD_LLM_PROVIDER=mock` (and optionally clear `PYBUILD_LLM_MODEL=`).
+- Or in PowerShell, remove the override:
+
+```powershell
+Remove-Item Env:PYBUILD_LLM_PROVIDER -ErrorAction SilentlyContinue
+Remove-Item Env:PYBUILD_LLM_MODEL -ErrorAction SilentlyContinue
+```
+
+### 7. Troubleshooting Connection Errors
+
+- **`Failed to connect to Ollama at http://localhost:11434/api/chat`**: Ensure the Ollama desktop app or `ollama serve` is running and listening on port `11434`.
+- **HTTP 404 / model not found**: Run `ollama pull qwen2.5-coder:7b` and verify `PYBUILD_LLM_MODEL` matches `ollama list`.
+- **Request timed out**: Cold-loading a 7B model into memory can take longer on the first request; increase `PYBUILD_LLM_TIMEOUT_SECONDS` (for example `60` or `120`).
+- **Custom port or host**: Update `PYBUILD_OLLAMA_BASE_URL` to match your Ollama server URL.
 
 ---
 
@@ -190,10 +283,16 @@ py -m pytest -v
 
 ## Roadmap
 
-- **Milestone 1 (Completed):** Project structure, environment configuration, core exceptions, application entry point, and foundation tests.
-- **Milestone 2A (Completed):** Provider-independent LLM abstraction (`LLMProvider`), `Message`/`LLMResponse` models, deterministic `MockLLMProvider`, settings-driven provider factory, and unit tests.
-- **Milestone 2B+ (Planned):** Real external LLM provider integrations.
-- **Milestone 3 (Planned):** Python knowledge base indexing and retrieval (RAG).
-- **Milestone 4 (Planned):** Requirement analysis, planning, code generation, and explanation agents.
-- **Milestone 5 (Planned):** AST-based syntax/safety validation and automated test-case generation.
-- **Milestone 6 (Planned):** Orchestrated end-to-end workflows and isolated code execution sandbox.
+- **Milestone 1: Project Foundation** — Completed.
+- **Milestone 2A: LLM Provider Architecture** — Completed.
+- **Milestone 2B: Ollama Local LLM Integration** — Completed.
+- **Milestone 3: Requirement Analyzer** — Planned.
+- **Milestone 4: Code Generator** — Planned.
+- **Milestone 5: Code Explainer** — Planned.
+- **Milestone 6: AST Code Validation** — Planned.
+- **Milestone 7: Automated Test Generation** — Planned.
+- **Milestone 8: Knowledge Base and RAG** — Planned.
+- **Milestone 9: Agent Workflow and Orchestration** — Planned.
+- **Milestone 10: User Interface** — Planned.
+- **Milestone 11: Safety, Evaluation and Robustness** — Planned.
+- **Milestone 12: README, Architecture Diagram, Demo and Portfolio Release** — Planned.

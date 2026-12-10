@@ -11,6 +11,7 @@ import os
 from pathlib import Path
 import re
 from typing import Mapping
+from urllib.parse import urlparse
 
 from pybuild.core.exceptions import ConfigurationError, InitializationError
 
@@ -23,6 +24,7 @@ _TRUE_VALUES: frozenset[str] = frozenset({"1", "true", "yes", "on"})
 _FALSE_VALUES: frozenset[str] = frozenset({"0", "false", "no", "off"})
 _PROVIDER_NAME_PATTERN = re.compile(r"^[a-z0-9][a-z0-9_-]*$")
 DEFAULT_LLM_PROVIDER = "mock"
+DEFAULT_OLLAMA_BASE_URL = "http://localhost:11434"
 
 
 def _default_project_root() -> Path:
@@ -76,6 +78,20 @@ def _resolve_path(raw_path: str, project_root: Path, field_name: str) -> Path:
     if candidate.is_absolute():
         return candidate
     return (project_root / candidate).resolve()
+
+
+def _parse_http_url(raw_url: str, field_name: str) -> str:
+    """Validate and normalize an HTTP/HTTPS base URL."""
+    cleaned = raw_url.strip().rstrip("/")
+    if not cleaned:
+        raise ConfigurationError(f"{field_name} must not be empty.")
+    parsed = urlparse(cleaned)
+    if parsed.scheme not in {"http", "https"} or not parsed.netloc:
+        raise ConfigurationError(
+            f"Invalid URL for {field_name}: {raw_url!r}. "
+            "Expected an http:// or https:// URL with a host."
+        )
+    return cleaned
 
 
 def parse_env_file(env_path: Path) -> dict[str, str]:
@@ -158,6 +174,7 @@ class Settings:
     llm_model: str | None = None
     llm_api_key: str | None = field(default=None, repr=False)
     llm_timeout_seconds: int = 30
+    ollama_base_url: str = DEFAULT_OLLAMA_BASE_URL
     allow_code_execution: bool = False
 
 
@@ -244,6 +261,10 @@ def load_settings(
         merged_env.get("PYBUILD_LLM_TIMEOUT_SECONDS", "30"),
         "PYBUILD_LLM_TIMEOUT_SECONDS",
     )
+    ollama_base_url = _parse_http_url(
+        merged_env.get("PYBUILD_OLLAMA_BASE_URL", DEFAULT_OLLAMA_BASE_URL),
+        "PYBUILD_OLLAMA_BASE_URL",
+    )
     allow_code_execution = _parse_bool(
         merged_env.get("PYBUILD_ALLOW_CODE_EXECUTION", "false"),
         "PYBUILD_ALLOW_CODE_EXECUTION",
@@ -260,6 +281,7 @@ def load_settings(
         llm_model=llm_model,
         llm_api_key=llm_api_key,
         llm_timeout_seconds=llm_timeout_seconds,
+        ollama_base_url=ollama_base_url,
         allow_code_execution=allow_code_execution,
     )
 

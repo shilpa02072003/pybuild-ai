@@ -10,7 +10,9 @@ from pybuild.core.config import (
 from pybuild.core.exceptions import (
     ConfigurationError,
     InitializationError,
+    LLMConnectionError,
     LLMError,
+    LLMResponseError,
     LLMValidationError,
     PyBuildError,
     UnsupportedProviderError,
@@ -19,7 +21,9 @@ from pybuild.core.exceptions import (
 __all__ = [
     "ConfigurationError",
     "InitializationError",
+    "LLMConnectionError",
     "LLMError",
+    "LLMResponseError",
     "LLMValidationError",
     "PyBuildError",
     "Settings",

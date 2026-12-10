@@ -23,6 +23,7 @@ def test_load_settings_defaults(tmp_path: Path) -> None:
     assert settings.llm_model is None
     assert settings.llm_api_key is None
     assert settings.llm_timeout_seconds == 30
+    assert settings.ollama_base_url == "http://localhost:11434"
     assert settings.allow_code_execution is False
 
 
@@ -39,6 +40,7 @@ def test_load_settings_from_environ(tmp_path: Path) -> None:
         "PYBUILD_LLM_MODEL": "gpt-4o-mini",
         "PYBUILD_LLM_API_KEY": "test-secret-placeholder",
         "PYBUILD_LLM_TIMEOUT_SECONDS": "45",
+        "PYBUILD_OLLAMA_BASE_URL": "http://127.0.0.1:11434/",
         "PYBUILD_ALLOW_CODE_EXECUTION": "false",
     }
 
@@ -53,6 +55,7 @@ def test_load_settings_from_environ(tmp_path: Path) -> None:
     assert settings.llm_model == "gpt-4o-mini"
     assert settings.llm_api_key == "test-secret-placeholder"
     assert settings.llm_timeout_seconds == 45
+    assert settings.ollama_base_url == "http://127.0.0.1:11434"
     assert settings.allow_code_execution is False
 
 
@@ -122,6 +125,8 @@ def test_load_env_file_does_not_override_existing_by_default(
         ({"PYBUILD_ALLOW_CODE_EXECUTION": "maybe"}, "PYBUILD_ALLOW_CODE_EXECUTION"),
         ({"PYBUILD_LLM_PROVIDER": "   "}, "PYBUILD_LLM_PROVIDER"),
         ({"PYBUILD_LLM_PROVIDER": "invalid provider!"}, "PYBUILD_LLM_PROVIDER"),
+        ({"PYBUILD_OLLAMA_BASE_URL": "   "}, "PYBUILD_OLLAMA_BASE_URL"),
+        ({"PYBUILD_OLLAMA_BASE_URL": "ftp://localhost:11434"}, "PYBUILD_OLLAMA_BASE_URL"),
     ],
 )
 def test_load_settings_validation_errors(

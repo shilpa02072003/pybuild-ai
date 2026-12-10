@@ -23,3 +23,11 @@ class LLMValidationError(LLMError, ValueError):
 
 class UnsupportedProviderError(LLMError, ConfigurationError):
     """Raised when a configured LLM provider is not supported."""
+
+
+class LLMConnectionError(LLMError):
+    """Raised when connecting to or waiting on an LLM provider fails."""
+
+
+class LLMResponseError(LLMError):
+    """Raised when an LLM provider returns an HTTP, JSON, or format error."""

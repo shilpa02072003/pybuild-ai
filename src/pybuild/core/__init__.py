@@ -9,6 +9,7 @@ from pybuild.core.config import (
 )
 from pybuild.core.exceptions import (
     AgentError,
+    CodeGenerationError,
     ConfigurationError,
     InitializationError,
     LLMConnectionError,
@@ -22,6 +23,7 @@ from pybuild.core.exceptions import (
 
 __all__ = [
     "AgentError",
+    "CodeGenerationError",
     "ConfigurationError",
     "InitializationError",
     "LLMConnectionError",

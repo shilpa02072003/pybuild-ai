@@ -39,3 +39,7 @@ class AgentError(PyBuildError):
 
 class RequirementAnalysisError(AgentError, ValueError):
     """Raised when requirement analysis input, output, or schema parsing is invalid."""
+
+
+class CodeGenerationError(AgentError, ValueError):
+    """Raised when code generation input, output, or syntax parsing is invalid."""

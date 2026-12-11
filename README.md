@@ -2,8 +2,8 @@
 
 PyBuild AI is a modular, AI-powered Python development assistant designed to turn natural-language programming requirements into validated, well-tested Python code.
 
-> **Current Status: Milestone 3 — Requirement Analyzer**
-> Milestones 1 (Project Foundation), 2A (LLM Provider Architecture), 2B (Ollama Local LLM Integration), and 3 (`RequirementAnalyzer` for converting natural-language Python requests into structured `RequirementAnalysis` specifications) are implemented. Code generation, explanation, RAG, AST validation, orchestration, and code execution remain planned.
+> **Current Status: Milestone 4 — Code Generator**
+> Milestones 1 (Project Foundation), 2A (LLM Provider Architecture), 2B (Ollama Local LLM Integration), 3 (`RequirementAnalyzer`), and 4 (`CodeGenerator` for generating Python source code from a `RequirementAnalysis`) are implemented. Code explanation, full AST validation, test generation, RAG, orchestration, and code execution remain planned.
 
 ---
 
@@ -45,10 +45,13 @@ pybuild-ai/
 │       │   └── provider.py        # Settings-driven create_llm_provider() factory
 │       ├── agents/
 │       │   ├── __init__.py             # Public agent exports
-│       │   ├── models.py               # RequirementAnalysis structured specification model
+│       │   ├── models.py               # RequirementAnalysis and CodeGenerationResult models
 │       │   ├── prompts.py              # Requirement analysis system prompt & message builders
 │       │   ├── parsers.py              # Strict JSON parser & schema validator
-│       │   └── requirement_analyzer.py # RequirementAnalyzer agent (LLMProvider-injected)
+│       │   ├── requirement_analyzer.py # RequirementAnalyzer agent (LLMProvider-injected)
+│       │   ├── code_prompts.py         # Code-generation system prompt & message builders
+│       │   ├── code_parser.py          # Strict code extraction & AST syntax check
+│       │   └── code_generator.py       # CodeGenerator agent (LLMProvider-injected)
 │       ├── knowledge/
 │       │   └── __init__.py  # Placeholder for future Python knowledge retrieval (RAG)
 │       ├── validation/
@@ -63,7 +66,8 @@ pybuild-ai/
 │   ├── test_initialization.py # Importability and startup initialization tests
 │   ├── test_llm_provider.py        # LLM models, abstract interface, mock, and factory tests
 │   ├── test_ollama_provider.py     # Mocked unit tests for OllamaProvider and error handling
-│   └── test_requirement_analyzer.py# RequirementAnalyzer, prompt, parser, and model tests
+│   ├── test_requirement_analyzer.py# RequirementAnalyzer, prompt, parser, and model tests
+│   └── test_code_generator.py      # CodeGenerator, prompt, parser, and result tests
 ├── output/                  # Directory for future generated artifacts (contents git-ignored)
 ├── .env.example             # Documented template of supported environment variables
 ├── .gitignore               # Ignores .env, venvs, caches, and generated output artifacts
@@ -269,6 +273,61 @@ print(analysis.edge_cases)
 
 ---
 
+## Code Generator
+
+[`CodeGenerator`](src/pybuild/agents/code_generator.py) takes a validated [`RequirementAnalysis`](src/pybuild/agents/models.py) specification from Milestone 3 and generates Python source code through the injected `LLMProvider`.
+
+### Responsibilities & Data Flow
+
+1. **Input validation**: Verifies that the input is a `RequirementAnalysis` instance. By default, generation is rejected if `clarification_questions` is non-empty (pass `allow_unresolved_questions=True` to explicitly allow proceeding while recording the unresolved questions in `generation_notes`).
+2. **Prompt construction**: [`build_code_generation_messages()`](src/pybuild/agents/code_prompts.py) formats all nine `RequirementAnalysis` fields (`problem_summary`, `functional_requirements`, `inputs`, `outputs`, `constraints`, `edge_cases`, `acceptance_criteria`, `assumptions`, and `clarification_questions`) into system and user `Message` objects.
+3. **Provider invocation**: Calls `provider.generate(messages)` and propagates provider/network exceptions (`LLMError`) without swallowing them.
+4. **Response parsing**: [`parse_generated_code()`](src/pybuild/agents/code_parser.py) accepts plain Python source code or a single clean outer Markdown code fence (` ```python `, ` ```py `, or ` ``` `), strips only the outer fence while preserving indentation and line breaks, and rejects empty output or prose mixed around the code.
+5. **Result packaging**: Returns a [`CodeGenerationResult`](src/pybuild/agents/models.py) containing `source_code`, `language` (`"python"`), `generation_notes`, and carried-forward `assumptions`.
+
+### Output Model (`CodeGenerationResult`)
+
+- `source_code: str` — Generated Python source code with indentation and line breaks preserved.
+- `language: str` — Target language identifier (`"python"`).
+- `generation_notes: list[str]` — Factual notes about provider/model used, AST syntax-check scope, and any unresolved questions if explicitly permitted.
+- `assumptions: list[str]` — Assumptions carried forward from `RequirementAnalysis`.
+- `to_dict()` — Returns a plain dictionary with independent copied lists.
+
+### Error Handling
+
+- `CodeGenerationError` (subclass of `AgentError` and `ValueError`) is raised for invalid inputs, unresolved clarification questions (by default), empty responses, prose mixed with code, multiple code blocks, or Python syntax errors.
+- Provider transport/HTTP errors (`LLMConnectionError`, `LLMResponseError`, `LLMValidationError`) propagate directly from `provider.generate()`.
+
+### Syntax Validation Limitations & Execution Policy
+
+- By default (`validate_syntax=True`), `parse_generated_code()` calls Python's `ast.parse()` to verify grammatical syntax.
+- **Syntax parsing is not proof of correctness or security**: passing `ast.parse()` only confirms valid Python syntax and does not verify functional correctness, runtime behavior, edge-case handling, or safety.
+- **Generated code is never executed**: PyBuild AI does not run `exec()`, `eval()`, or subprocess execution on generated Python code in this milestone.
+
+### Example Usage
+
+```python
+from pybuild.agents import CodeGenerator, RequirementAnalyzer
+from pybuild.core.config import load_settings
+from pybuild.llm import create_llm_provider
+
+settings = load_settings()  # Configure PYBUILD_LLM_PROVIDER=ollama for live local inference
+provider = create_llm_provider(settings)
+
+analyzer = RequirementAnalyzer(provider=provider)
+generator = CodeGenerator(provider=provider)
+
+analysis = analyzer.analyze(
+    "Write a Python function that computes the arithmetic mean of a list of numbers."
+)
+result = generator.generate(analysis)
+
+print(result.source_code)
+print(result.generation_notes)
+```
+
+---
+
 ## Setup & Usage
 
 1. **Create and activate a virtual environment** (Python 3.10+ recommended):
@@ -323,7 +382,7 @@ py -m pytest -v
 - **Milestone 2A: LLM Provider Architecture** — Completed.
 - **Milestone 2B: Ollama Local LLM Integration** — Completed.
 - **Milestone 3: Requirement Analyzer** — Completed.
-- **Milestone 4: Code Generator** — Planned.
+- **Milestone 4: Code Generator** — Completed.
 - **Milestone 5: Code Explainer** — Planned.
 - **Milestone 6: AST Code Validation** — Planned.
 - **Milestone 7: Automated Test Generation** — Planned.

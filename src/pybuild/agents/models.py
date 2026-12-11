@@ -1,11 +1,15 @@
-"""Structured data models for requirement analysis."""
+"""Structured data models for requirement analysis and code generation."""
 
 from __future__ import annotations
 
 from dataclasses import dataclass, field
 from typing import Any
 
-from pybuild.core.exceptions import RequirementAnalysisError
+from pybuild.core.exceptions import (
+    AgentError,
+    CodeGenerationError,
+    RequirementAnalysisError,
+)
 
 _LIST_FIELD_NAMES: tuple[str, ...] = (
     "functional_requirements",
@@ -19,10 +23,14 @@ _LIST_FIELD_NAMES: tuple[str, ...] = (
 )
 
 
-def _validate_string_list(value: object, field_name: str) -> list[str]:
+def _validate_string_list(
+    value: object,
+    field_name: str,
+    error_cls: type[AgentError] = RequirementAnalysisError,
+) -> list[str]:
     """Validate that ``value`` is a list of non-empty strings and return a copy."""
     if not isinstance(value, list):
-        raise RequirementAnalysisError(
+        raise error_cls(
             f"Field '{field_name}' must be a list of strings, "
             f"got {type(value).__name__}."
         )
@@ -30,13 +38,13 @@ def _validate_string_list(value: object, field_name: str) -> list[str]:
     cleaned: list[str] = []
     for index, item in enumerate(value):
         if not isinstance(item, str):
-            raise RequirementAnalysisError(
+            raise error_cls(
                 f"Field '{field_name}' item at index {index} must be a string, "
                 f"got {type(item).__name__}."
             )
         stripped = item.strip()
         if not stripped:
-            raise RequirementAnalysisError(
+            raise error_cls(
                 f"Field '{field_name}' item at index {index} must not be empty."
             )
         cleaned.append(stripped)
@@ -92,4 +100,53 @@ class RequirementAnalysis:
             "acceptance_criteria": list(self.acceptance_criteria),
             "assumptions": list(self.assumptions),
             "clarification_questions": list(self.clarification_questions),
+        }
+
+
+@dataclass
+class CodeGenerationResult:
+    """Validated result produced by the CodeGenerator agent.
+
+    Attributes:
+        source_code: Generated Python source code with indentation preserved.
+        language: Target programming language identifier (defaults to ``python``).
+        generation_notes: Factual notes describing generation and syntax-check scope.
+        assumptions: Assumptions carried forward from requirement analysis.
+    """
+
+    source_code: str
+    language: str = "python"
+    generation_notes: list[str] = field(default_factory=list)
+    assumptions: list[str] = field(default_factory=list)
+
+    def __post_init__(self) -> None:
+        if not isinstance(self.source_code, str) or not self.source_code.strip():
+            raise CodeGenerationError(
+                "Field 'source_code' must be a non-empty string."
+            )
+
+        if not isinstance(self.language, str) or not self.language.strip():
+            raise CodeGenerationError(
+                "Field 'language' must be a non-empty string."
+            )
+        self.language = self.language.strip().lower()
+
+        self.generation_notes = _validate_string_list(
+            self.generation_notes,
+            "generation_notes",
+            error_cls=CodeGenerationError,
+        )
+        self.assumptions = _validate_string_list(
+            self.assumptions,
+            "assumptions",
+            error_cls=CodeGenerationError,
+        )
+
+    def to_dict(self) -> dict[str, Any]:
+        """Serialize the code generation result into a plain dictionary."""
+        return {
+            "source_code": self.source_code,
+            "language": self.language,
+            "generation_notes": list(self.generation_notes),
+            "assumptions": list(self.assumptions),
         }
